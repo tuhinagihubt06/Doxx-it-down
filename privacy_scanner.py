@@ -11,7 +11,7 @@ headers = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/58.0.3029.110 Safari/537.3"
 }
 
-platforms = {
+PLATFORMS = {
     "GitHub": {"url": "https://github.com/{u}", "mode": "status"},
     "Twitter": {"url": "https://twitter.com/{u}", "mode": "status"}, #Twitter blocks unauthenticated scraping, so we use the standard Twitter URL
     "Instagram": {"url": "https://instagram.com/{u}", "mode": "status"},
@@ -23,7 +23,7 @@ platforms = {
 }
 
 score_per_hit = 25
-max_score = len(platforms) * score_per_hit
+max_score = len(PLATFORMS) * score_per_hit
 
 
 
@@ -87,7 +87,7 @@ def scan_platforms(username):
     score = 0
     session = requests.Session()
     
-    for platform, config in platforms.items():
+    for platform, config in PLATFORMS.items():
         exists, detail = check_platform(session, platform, config, username)
         result.append((platform, exists, detail))
         if exists:

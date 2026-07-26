@@ -1,190 +1,264 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>OSINT Privacy Scanner</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"/>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 </head>
 <body>
 
-  <!-- Background grid overlay -->
-  <div class="bg-grid"></div>
+<div class="bg-grid"></div>
 
-  <!-- ═══════════════════════════════════════════
-       HEADER
-  ═══════════════════════════════════════════ -->
-  <header class="header">
+<!-- ═══════════════ HEADER BOX ═══════════════ -->
+<header class="header">
+  <div class="header-box">
+    <div class="hb-c hb-tl"></div><div class="hb-c hb-tr"></div>
+    <div class="hb-c hb-bl"></div><div class="hb-c hb-br"></div>
     <div class="header-inner">
-      <div class="logo">
-        <span class="logo-hex">⬡</span>
+      <div class="header-left">
+        <span class="h-hex">⬡</span>
         <div>
-          <h1 class="logo-title" data-glitch="OSINT PRIVACY SCANNER">OSINT PRIVACY SCANNER</h1>
-          <p class="logo-sub">Digital Footprint Analysis Tool</p>
+          <h1 class="h-title">OSINT PRIVACY SCANNER</h1>
+          <p class="h-sub">Digital Exposure Intelligence Platform</p>
         </div>
       </div>
-      <div class="header-badge">
-        <span class="badge-dot"></span>
-        SYSTEM ACTIVE
+      <div class="header-right">
+        <div class="sys-badge"><span class="bdot"></span>SYSTEM ACTIVE</div>
+        <div class="sys-ver">v1.0.0</div>
       </div>
     </div>
-  </header>
+  </div>
+</header>
 
-  <main class="main">
+<main class="main">
 
-    <!-- ═══════════════════════════════════════════
-         SCANNER
-    ═══════════════════════════════════════════ -->
-    <section class="scanner-section">
-      <div class="card scanner-card">
-        <div class="scan-sweep" id="scanSweep"></div>
-        <div class="card-label">TARGET IDENTIFICATION</div>
+  <!-- ═══════════════ SCAN BAR ═══════════════ -->
+  <div class="card scan-bar">
+    <div class="scan-sweep" id="scanSweep"></div>
+    <div class="scan-field">
+      <div class="scan-field-label">USERNAME(S) — separate multiple with commas</div>
+      <div class="input-wrap">
+        <span class="input-prefix">$&gt;</span>
+        <input id="usernameInput" class="scanner-input" type="text"
+               placeholder="e.g. johndoe, j_doe92, doe.john" autocomplete="off" spellcheck="false"/>
+      </div>
+    </div>
+    <button class="scan-btn" id="scanBtn" onclick="runScan()">
+      <span id="scanIcon">◈</span>
+      <span id="scanBtnText">SCAN</span>
+    </button>
+  </div>
+  <div class="status-bar" id="statusBar"></div>
 
-        <div class="input-wrap">
-          <span class="input-prefix">$&gt;</span>
-          <input
-            id="usernameInput"
-            class="scanner-input"
-            type="text"
-            placeholder="enter_username_to_scan"
-            autocomplete="off"
-            spellcheck="false"
-          />
+  <!-- Live scan log — shows real-time progress platform by platform -->
+  <div class="card scan-log-card" id="scanLogCard" style="display:none;">
+    <div class="card-label">LIVE SCAN LOG</div>
+    <div class="scan-log" id="scanLog"></div>
+  </div>
+
+  <!-- ═══════════════ RESULTS (hidden until scan) ═══════════════ -->
+  <div id="resultsSection" style="display:none;">
+
+    <div class="divider"><span class="div-label">SCAN RESULTS</span></div>
+
+    <!-- TOP: Risk Card + Right Column -->
+    <div class="top-row">
+
+      <!-- Risk Card (left) -->
+      <div class="card risk-card">
+        <div class="card-label">RISK ASSESSMENT</div>
+
+        <!-- Speedometer gauge -->
+        <div class="gauge-wrap">
+          <svg class="gauge-svg" viewBox="0 0 200 115">
+            <!-- Zone tracks -->
+            <path d="M 20 100 A 80 80 0 0 0 60 31"  class="gz gz-low"  stroke="#00ff88"/>
+            <path d="M 60 31  A 80 80 0 0 0 140 31" class="gz gz-mod"  stroke="#fbbf24"/>
+            <path d="M 140 31 A 80 80 0 0 0 180 100" class="gz gz-high" stroke="#ff3b5c"/>
+            <!-- Dim track behind -->
+            <path d="M 20 100 A 80 80 0 0 0 180 100" class="g-track"/>
+            <!-- Active fill -->
+            <path d="M 20 100 A 80 80 0 0 0 180 100" class="g-fill" id="gaugeFill"
+                  stroke-dasharray="251.3" stroke-dashoffset="251.3"/>
+            <!-- Needle -->
+            <line id="gaugeNeedle" x1="100" y1="100" x2="100" y2="28"
+                  stroke="#e2e8f0" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="100" cy="100" r="6" fill="#00d4ff"/>
+            <circle cx="100" cy="100" r="3" fill="#070b12"/>
+            <!-- Labels -->
+            <text x="12"  y="113" class="g-lbl">LOW</text>
+            <text x="79"  y="16"  class="g-lbl">MED</text>
+            <text x="161" y="113" class="g-lbl">HIGH</text>
+          </svg>
+          <div class="gauge-pct" id="gaugePct">0%</div>
         </div>
 
-        <button class="scan-btn" id="scanBtn" onclick="runScan()">
-          <span class="scan-btn-icon" id="scanIcon">◈</span>
-          <span id="scanBtnText">INITIATE SCAN</span>
-        </button>
-
-        <div class="status-line" id="statusLine"></div>
+        <div class="risk-level-row">
+          <span class="risk-icon" id="riskIcon">◉</span>
+          <span class="risk-level" id="riskLevel">—</span>
+        </div>
+        <div class="risk-meta">
+          <div class="risk-target" id="riskTarget">target: —</div>
+          <div class="risk-found"  id="riskFound">awaiting scan</div>
+        </div>
       </div>
-    </section>
 
-    <!-- ═══════════════════════════════════════════
-         RESULTS  (hidden until scan completes)
-    ═══════════════════════════════════════════ -->
-    <section id="resultsSection" style="display:none;">
+      <!-- Right column -->
+      <div class="right-col">
 
-      <!-- Score + Risk row -->
-      <div class="results-top">
-
+        <!-- Exposure Score -->
         <div class="card score-card">
           <div class="card-label">EXPOSURE SCORE</div>
-          <div class="score-display">
-            <span class="score-number" id="scoreNumber">0</span>
-            <span class="score-denom" id="scoreDenom">/200</span>
+          <div class="score-row">
+            <div class="score-nums">
+              <span class="score-n" id="scoreNumber">0</span>
+              <span class="score-d" id="scoreDenom">/200</span>
+            </div>
+            <div class="score-right-meta">
+              <span class="score-pct" id="scorePct">0%</span>
+              <span class="score-badge" id="scoreBadge">—</span>
+            </div>
           </div>
-          <div class="progress-track">
-            <div class="progress-fill" id="progressFill"></div>
+          <!-- Main exposure bar -->
+          <div class="bar-label-row">
+            <span>EXPOSURE</span><span id="expBarPct">0%</span>
           </div>
-          <div class="score-sublabel" id="scoreSubLabel">Calculating…</div>
-        </div>
-
-        <div class="card risk-card" id="riskCard">
-          <div class="card-label">RISK ASSESSMENT</div>
-          <div class="risk-display">
-            <span class="risk-icon" id="riskIcon">◉</span>
-            <span class="risk-level" id="riskLevel">—</span>
+          <div class="exp-track">
+            <div class="exp-fill" id="expFill"></div>
           </div>
-          <p class="risk-desc" id="riskDesc">Awaiting scan results.</p>
-        </div>
-
-      </div>
-
-      <!-- Platform cards -->
-      <div class="card">
-        <div class="card-label">PLATFORM ANALYSIS</div>
-        <div class="platforms-grid" id="platformsGrid"></div>
-      </div>
-
-      <!-- Recommendations -->
-      <div class="card" id="recsCard">
-        <div class="card-label">SECURITY RECOMMENDATIONS</div>
-        <div class="recs-body" id="recsBody"></div>
-      </div>
-
-    </section>
-
-    <!-- ═══════════════════════════════════════════
-         DASHBOARD
-    ═══════════════════════════════════════════ -->
-    <section class="dashboard-section">
-
-      <div class="dash-header">
-        <span class="section-title">INTELLIGENCE DASHBOARD</span>
-        <button class="refresh-btn" onclick="loadDashboard()">↻ REFRESH</button>
-      </div>
-
-      <!-- Stat cards -->
-      <div class="stats-row">
-        <div class="card stat-card">
-          <div class="stat-value"          id="statTotal">—</div>
-          <div class="stat-label">TOTAL SCANS</div>
-        </div>
-        <div class="card stat-card">
-          <div class="stat-value red"      id="statHigh">—</div>
-          <div class="stat-label">HIGH RISK</div>
-        </div>
-        <div class="card stat-card">
-          <div class="stat-value amber"    id="statMod">—</div>
-          <div class="stat-label">MODERATE</div>
-        </div>
-        <div class="card stat-card">
-          <div class="stat-value green"    id="statLow">—</div>
-          <div class="stat-label">LOW RISK</div>
-        </div>
-      </div>
-
-      <!-- Chart + History -->
-      <div class="dash-mid">
-
-        <div class="card chart-card">
-          <div class="card-label">RISK DISTRIBUTION</div>
-          <canvas id="riskChart"></canvas>
-        </div>
-
-        <div class="card history-card">
-          <div class="card-label">RECENT SCANS</div>
-          <div class="history-search-row">
-            <input
-              id="historySearch"
-              class="history-input"
-              type="text"
-              placeholder="search username…"
-            />
-            <button class="search-btn" onclick="searchHistory()">SEARCH</button>
-          </div>
-          <div class="table-wrap">
-            <table class="history-table">
-              <thead>
-                <tr>
-                  <th>USERNAME</th>
-                  <th>SCORE</th>
-                  <th>RISK</th>
-                  <th>TIMESTAMP</th>
-                </tr>
-              </thead>
-              <tbody id="historyBody">
-                <tr><td colspan="4" class="table-empty">No scan history yet.</td></tr>
-              </tbody>
-            </table>
+          <!-- LOW / MOD / HIGH zone bars -->
+          <div class="zone-bars">
+            <div class="zone-row">
+              <span class="zone-name green">LOW</span>
+              <div class="zone-track"><div class="zone-fill green" id="zLow"></div></div>
+              <span class="zone-val" id="zLowVal">0</span>
+            </div>
+            <div class="zone-row">
+              <span class="zone-name amber">MODERATE</span>
+              <div class="zone-track"><div class="zone-fill amber" id="zMod"></div></div>
+              <span class="zone-val" id="zModVal">0</span>
+            </div>
+            <div class="zone-row">
+              <span class="zone-name red">HIGH</span>
+              <div class="zone-track"><div class="zone-fill red" id="zHigh"></div></div>
+              <span class="zone-val" id="zHighVal">0</span>
+            </div>
           </div>
         </div>
 
+        <!-- Platform Analysis -->
+        <div class="card platform-card">
+          <div class="card-label">PLATFORM ANALYSIS</div>
+          <div class="platform-bars" id="platformBars"></div>
+        </div>
+
       </div>
-    </section>
+    </div>
 
-  </main>
+    <!-- STATS ROW -->
+    <div class="stats-row">
+      <div class="card stat-card">
+        <div class="stat-icon cyan">◈</div>
+        <div class="stat-num"        id="statTotal">—</div>
+        <div class="stat-lbl">TOTAL SCANS</div>
+      </div>
+      <div class="card stat-card">
+        <div class="stat-icon red">◉</div>
+        <div class="stat-num red"    id="statHigh">—</div>
+        <div class="stat-lbl">HIGH RISK</div>
+      </div>
+      <div class="card stat-card">
+        <div class="stat-icon amber">◎</div>
+        <div class="stat-num amber"  id="statMod">—</div>
+        <div class="stat-lbl">MODERATE</div>
+      </div>
+      <div class="card stat-card">
+        <div class="stat-icon green">○</div>
+        <div class="stat-num green"  id="statLow">—</div>
+        <div class="stat-lbl">LOW RISK</div>
+      </div>
+    </div>
 
-  <footer class="footer">
-    <span class="mono">OSINT-Privacy-Scanner</span> &nbsp;·&nbsp; For educational use only
-  </footer>
+    <!-- CHARTS ROW -->
+    <div class="charts-row">
+      <!-- Pie / doughnut -->
+      <div class="card chart-card">
+        <div class="card-label">RISK DISTRIBUTION</div>
+        <div class="chart-wrap"><canvas id="pieChart"></canvas></div>
+        <div class="pie-legend" id="pieLegend"></div>
+      </div>
+      <!-- Scans per day -->
+      <div class="card chart-card">
+        <div class="card-label">SCANS PER DAY</div>
+        <div class="chart-wrap"><canvas id="dayChart"></canvas></div>
+      </div>
+    </div>
 
-  <script src="{{ url_for('static', filename='script.js') }}"></script>
+    <!-- ACTIVITY + RECOMMENDATIONS -->
+    <div class="bottom-row">
+
+      <div class="card activity-card">
+        <div class="card-label">RECENT ACTIVITY</div>
+        <div class="history-search-row">
+          <input id="historySearch" class="history-input" type="text" placeholder="search username…"/>
+          <button class="search-btn" onclick="searchHistory()">SEARCH</button>
+        </div>
+        <div class="table-wrap">
+          <table class="history-table">
+            <thead>
+              <tr><th>USERNAME</th><th>SCORE</th><th>RISK</th><th>TIMESTAMP</th></tr>
+            </thead>
+            <tbody id="historyBody">
+              <tr><td colspan="4" class="table-empty">No recent activity.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card recs-card">
+        <div class="card-label">RECOMMENDATIONS</div>
+        <div class="recs-list" id="recsList">
+          <div class="recs-empty">Run a scan to see recommendations.</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ═══════════════ DASHBOARD (always visible) ═══════════════ -->
+  <div class="divider"><span class="div-label">INTELLIGENCE DASHBOARD</span></div>
+
+  <div class="dash-grid">
+    <div class="card db-card">
+      <div class="card-label">DATABASE OVERVIEW</div>
+      <div class="db-rows">
+        <div class="db-row"><span class="db-k">Total scans</span>   <span class="db-v"           id="dbTotal">—</span></div>
+        <div class="db-row"><span class="db-k">High risk</span>     <span class="db-v red"        id="dbHigh">—</span></div>
+        <div class="db-row"><span class="db-k">Moderate</span>      <span class="db-v amber"      id="dbMod">—</span></div>
+        <div class="db-row"><span class="db-k">Low risk</span>      <span class="db-v green"      id="dbLow">—</span></div>
+        <div class="db-row"><span class="db-k">Most scanned</span>  <span class="db-v cyan"       id="dbTop">—</span></div>
+      </div>
+    </div>
+    <div class="card chart-card wide">
+      <div class="card-label">HISTORICAL RISK TREND</div>
+      <div class="chart-wrap wide"><canvas id="dashTrendChart"></canvas></div>
+    </div>
+  </div>
+
+</main>
+
+<footer class="footer">
+  <span class="mono">OSINT-Privacy-Scanner</span>
+  &nbsp;·&nbsp; For educational use only
+  &nbsp;·&nbsp;
+  <button class="refresh-btn" onclick="loadDashboard()">↻ REFRESH</button>
+</footer>
+
+<script src="{{ url_for('static', filename='script.js') }}"></script>
 </body>
 </html>

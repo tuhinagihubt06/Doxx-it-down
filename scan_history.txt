@@ -27,3 +27,35 @@
 [2026-07-01 16:05:58] Username: ram | Score: 100 | Risk: Moderate
 [2026-07-10 21:17:57] Username: lola | Exposure Score: 175 | Risk Level: High
 [2026-07-10 21:18:33] Username: rahul | Exposure Score: 175 | Risk Level: High
+[2026-07-10 21:33:24] Username: shamista | Exposure Score: 175 | Risk Level: High
+[2026-07-10 21:35:27] Username: sandeep | Exposure Score: 175 | Risk Level: High
+[2026-07-10 21:44:19] Username: rahul | Exposure Score: 175 | Risk Level: High
+[2026-07-10 21:46:58] Username: nfdbsjc | Exposure Score: 125 | Risk Level: High
+[2026-07-12 18:05:25] Username: blah_blah_blah | Exposure Score: 150 | Risk Level: High
+[2026-07-15 17:40:17] Username: brodhav | Exposure Score: 150 | Risk Level: High
+[2026-07-19 21:05:08] Username: laura_jayson | Exposure Score: 175 | Risk Level: High
+[2026-07-24 12:43:38] Username: hello_motto | Exposure Score: 175 | Risk Level: High
+[2026-07-24 12:58:54] Username: lola | Exposure Score: 200 | Risk Level: High
+[2026-07-24 12:59:37] Username: lola | Exposure Score: 200 | Risk Level: High
+[2026-07-24 16:01:04] Username: lola | Exposure Score: 200 | Risk Level: High
+[2026-07-24 16:03:44] Username: champa | Exposure Score: 200 | Risk Level: High
+[2026-07-24 16:04:37] Username: tobii_music | Exposure Score: 150 | Risk Level: High
+[2026-07-24 16:05:25] Username: elonmusk | Exposure Score: 175 | Risk Level: High
+[2026-07-24 16:06:23] Username: qwertykeyboaed | Exposure Score: 150 | Risk Level: High
+[2026-07-24 16:08:03] Username: ferozsuhail | Exposure Score: 175 | Risk Level: High
+[2026-07-24 16:08:42] Username: Feroz Suhail | Exposure Score: 175 | Risk Level: High
+[2026-07-24 16:09:07] Username: Vinay Taneja | Exposure Score: 175 | Risk Level: High
+[2026-07-24 16:09:32] Username: 4 | Exposure Score: 200 | Risk Level: High
+[2026-07-24 16:13:32] Username: lola | Exposure Score: 200 | Risk Level: High
+[2026-07-24 16:16:15] Username: sandeep bhaduri | Exposure Score: 175 | Risk Level: High
+[2026-07-24 16:24:29] Username: bhaduri01 | Exposure Score: 175 | Risk Level: High
+[2026-07-24 16:26:07] Username: bhaduri 01 | Exposure Score: 175 | Risk Level: High
+[2026-07-24 16:26:41] Username: bhaduri10 | Exposure Score: 150 | Risk Level: High
+[2026-07-24 16:27:15] Username: 100bhaduri | Exposure Score: 150 | Risk Level: High
+[2026-07-24 16:27:51] Username: chimkandi | Exposure Score: 200 | Risk Level: High
+[2026-07-24 16:28:16] Username: megadhahu | Exposure Score: 150 | Risk Level: High
+[2026-07-25 13:37:29] Username: lola | Exposure Score: 200 | Risk Level: High
+[2026-07-25 13:40:38] Username: test users | Exposure Score: 175 | Risk Level: High
+[2026-07-25 13:41:20] Username: test_user365 | Exposure Score: 150 | Risk Level: High
+[2026-07-26 14:25:56] Username: astrophage | Exposure Score: 200 | Risk Level: High
+[2026-07-26 14:58:48] Username: jettison | Exposure Score: 200 | Risk Level: High

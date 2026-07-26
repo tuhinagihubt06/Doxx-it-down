@@ -9,8 +9,7 @@ cursor.execute('''
                    GROUP BY risk
                    ''')
 
-records = cursor.fetchall()
-for risk, count in records:
-    print(f"Risk: {risk}: {count}")
-
+for row in cursor.fetchall():
+    print(f"Risk: {row[0]}, Count: {row[1]}")
 connection.close()
+
