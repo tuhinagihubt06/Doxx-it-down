@@ -1,7 +1,8 @@
-import os 
+import os
 from datetime import datetime
-import requests 
+import requests
 import sqlite3
+from urllib.parse import quote
 
 
 DB_PATH = "scan_history.db"
@@ -11,24 +12,36 @@ headers = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/58.0.3029.110 Safari/537.3"
 }
 
+# mode = "status"      -> plain HTTP 200/404 check. Only used for platforms that
+#                          serve a REAL 404 to logged-out requests, so a 200 can
+#                          be trusted to mean "profile exists".
+# mode = "json_reddit" -> Reddit's public .json endpoint.
+# mode = "auth_wall"   -> platform blocks/redirects unauthenticated requests
+#                          categorically. We still make the request (useful for
+#                          the detail string), but the verdict is ALWAYS
+#                          "unverifiable" — no status code from these platforms
+#                          can be trusted to mean found/not-found without a
+#                          logged-in session, for a real account or a fake one.
 PLATFORMS = {
-    "GitHub": {"url": "https://github.com/{u}", "mode": "status"},
-    "Twitter": {"url": "https://twitter.com/{u}", "mode": "status"}, #Twitter blocks unauthenticated scraping, so we use the standard Twitter URL
-    "Instagram": {"url": "https://instagram.com/{u}", "mode": "status"},
-    "LinkedIn": {"url": "https://linkedin.com/in/{u}", "mode": "status"},
-    "Facebook": {"url": "https://facebook.com/{u}", "mode": "status"},
-    "Reddit": {"url": "https://reddit.com/user/{u}", "mode": "status"},
-    "Pinterest": {"url": "https://pinterest.com/{u}", "mode": "status"},
-    "Medium": {"url": "https://medium.com/@{u}", "mode": "status"}
+    "GitHub":    {"url": "https://github.com/{u}",           "mode": "status"},
+    "Reddit":    {"url": "https://reddit.com/user/{u}.json", "mode": "json_reddit"},
+    "Medium":    {"url": "https://medium.com/@{u}",          "mode": "status"},
+    "Pinterest": {"url": "https://pinterest.com/{u}",        "mode": "status"},
+    "Twitter":   {"url": "https://twitter.com/{u}",          "mode": "auth_wall"},
+    "Instagram": {"url": "https://instagram.com/{u}",        "mode": "auth_wall"},
+    "LinkedIn":  {"url": "https://linkedin.com/in/{u}",      "mode": "auth_wall"},
+    "Facebook":  {"url": "https://facebook.com/{u}",         "mode": "auth_wall"},
 }
 
 score_per_hit = 25
+# Theoretical ceiling if every single platform came back "found". Kept only
+# for reference/display — NOT used in risk calculation anymore, since that
+# would silently punish/reward scans based on how many platforms happened to
+# be verifiable rather than what was actually found. See calculate_risk().
 max_score = len(PLATFORMS) * score_per_hit
 
 
-
-
-#------Initializing database------#
+# ------ Initializing database ------ #
 
 def init_db():
     conn = sqlite3.connect(DB_PATH)
@@ -39,74 +52,116 @@ def init_db():
         timestamp TEXT,
         username TEXT,
         score INTEGER,
+        max_possible INTEGER,
         risk TEXT
     )
 ''')
     conn.commit()
-    conn.close() 
-    
-#------platform existence check------#
+    conn.close()
+
+
+# ------ platform existence check ------ #
 
 def check_platform(session, name, config, username):
-    url = config["url"].format(u=username)
+    """
+    Returns (status, detail) where status is one of:
+      "found"        - platform confirmed the profile exists
+      "not_found"    - platform confirmed no such profile exists
+      "unverifiable" - could not be determined (auth wall, timeout, rate
+                        limit, unexpected response). NEVER contributes to
+                        score, in either direction.
+    """
+    url = config["url"].format(u=quote(username, safe=''))
     mode = config["mode"]
 
+    if mode == "auth_wall":
+        try:
+            response = session.get(url, timeout=5, headers=headers, allow_redirects=True)
+            return "unverifiable", f"HTTP {response.status_code} (auth wall — cannot verify without login)"
+        except Exception as e:
+            return "unverifiable", f"Request failed: {e}"
+
     try:
-        response = session.get(url, timeout=3, headers=headers, allow_redirects=True)
+        response = session.get(url, timeout=5, headers=headers, allow_redirects=True)
+        status = response.status_code
 
         if mode == "status":
-            exists = response.status_code == 200
-
-        elif mode == "status_no_redirect_404":
-            final_url = response.url.rstrip("/")
-            exists = (
-                response.status_code == 200
-                and username.lower() in final_url.lower()
-            )
+            if status == 200:
+                return "found", "HTTP 200"
+            elif status == 404:
+                return "not_found", "HTTP 404"
+            else:
+                # 429 rate-limited, 403 blocked, odd 3xx, 5xx, etc. — don't guess.
+                return "unverifiable", f"HTTP {status} (unexpected status)"
 
         elif mode == "json_reddit":
-            exists = False
-            if response.status_code == 200:
-                data = response.json()
-                if "data" in data and "name" in data["data"]:
-                    exists = data["data"]["name"].lower() == username.lower()
+            if status == 200:
+                try:
+                    data = response.json()
+                except ValueError:
+                    return "unverifiable", "HTTP 200 (invalid JSON)"
+                if "data" in data and "name" in data.get("data", {}):
+                    if data["data"]["name"].lower() == username.lower():
+                        return "found", "HTTP 200 (confirmed via JSON)"
+                    return "not_found", "HTTP 200 (username mismatch)"
+                return "not_found", "HTTP 200 (no user data in response)"
+            elif status == 404:
+                return "not_found", "HTTP 404"
+            elif status == 403:
+                return "unverifiable", "HTTP 403 (rate-limited or blocked)"
+            else:
+                return "unverifiable", f"HTTP {status}"
 
         else:
             print(f"Unknown mode '{mode}' for platform '{name}'")
-            exists = False
-
-        return exists, f"HTTP {response.status_code}"   # <-- always a tuple
+            return "unverifiable", f"Unknown mode '{mode}'"
 
     except Exception as e:
         print(f"Error checking {name}: {e}")
-        return False, f"Request failed: {e}"             # <-- tuple here too
-        
-    
+        return "unverifiable", f"Request failed: {e}"
+
+
 def scan_platforms(username):
+    """
+    Returns (score, max_possible, results):
+      - score: points from CONFIRMED hits only
+      - max_possible: score_per_hit * (platforms that returned found/not_found
+        this scan) — unverifiable platforms are excluded from the denominator
+        entirely, not counted as zero
+      - results: list of (platform, status, detail) tuples
+    """
     result = []
     score = 0
+    checkable = 0
     session = requests.Session()
-    
-    for platform, config in PLATFORMS.items():
-        exists, detail = check_platform(session, platform, config, username)
-        result.append((platform, exists, detail))
-        if exists:
-            print(f"Username '{username}' exists on {platform}.")
-            score += score_per_hit
-            print(f"Current Score: {score}")
-        else:
-            print(f"Username '{username}' does not exist on {platform}.")
-    
-    return score, result
 
-def calculate_risk(score):
-    if score >= max_score * 0.6:
+    for platform, config in PLATFORMS.items():
+        status, detail = check_platform(session, platform, config, username)
+        result.append((platform, status, detail))
+
+        if status == "found":
+            score += score_per_hit
+            checkable += 1
+        elif status == "not_found":
+            checkable += 1
+        # "unverifiable" -> counted nowhere
+
+    max_possible = checkable * score_per_hit
+    return score, max_possible, result
+
+
+def calculate_risk(score, max_possible):
+    if max_possible == 0:
+        return "Unknown"
+    ratio = score / max_possible
+    if ratio >= 0.6:
         return "High"
-    elif score >= max_score * 0.35:
+    elif ratio >= 0.35:
         return "Moderate"
     else:
         return "Low"
-    
+
+
 Recommendations = {
     "High": [
         "Consider changing your password immediately.",
@@ -119,32 +174,35 @@ Recommendations = {
     "Low": [
         "Continue to practice good online hygiene.",
         "Stay informed about the latest security threats."
+    ],
+    "Unknown": [
+        "Not enough platforms could be verified this scan to calculate a reliable score.",
+        "Check your network connection and try again."
     ]
 }
 
-#------Persistence------#
+# ------ Persistence ------ #
 
-def save_scan_history(username, score, risk):
+def save_scan_history(username, score, max_possible, risk):
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-    # Save to text file
     with open(TXT_PATH, "a", encoding="utf-8") as file:
         file.write(
             f"[{timestamp}] Username: {username} | "
-            f"Exposure Score: {score} | "
+            f"Exposure Score: {score}/{max_possible} | "
             f"Risk Level: {risk}\n"
         )
-        
-    # Save to SQLite database
+
     connection = sqlite3.connect(DB_PATH)
     cursor = connection.cursor()
     cursor.execute('''
-        INSERT INTO scan_history (timestamp, username, score, risk)
-        VALUES (?, ?, ?, ?)
-    ''', (timestamp, username, score, risk))
+        INSERT INTO scan_history (timestamp, username, score, max_possible, risk)
+        VALUES (?, ?, ?, ?, ?)
+    ''', (timestamp, username, score, max_possible, risk))
     connection.commit()
     connection.close()
-    
+
+
 def view_scan_history():
     if not os.path.exists(TXT_PATH):
         print("No scan history available.")
@@ -162,69 +220,67 @@ def view_scan_history():
 def view_database_history(limit=10):
     connection = sqlite3.connect(DB_PATH)
     cursor = connection.cursor()
-    
+
     cursor.execute('''
-        SELECT username, score, risk, timestamp
+        SELECT username, score, max_possible, risk, timestamp
         FROM scan_history
         ORDER BY timestamp DESC
         LIMIT ?
     ''', (limit,))
-    
+
     records = cursor.fetchall()
-    if records:
-        print("=== LATEST SCAN HISTORY FROM DATABASE ===")
-        for record in records:
-            print(f"Username: {record[0]} | Score: {record[1]} | Risk: {record[2]} | Timestamp: {record[3]}")
-    else:
+    if not records:
         print("No scan history found in the database.")
+        connection.close()
         return
-    print(f"Latest {len(records)} scan(s) displayed: ")
-    for username, score, risk, timestamp in records:
-        print(f"Username: {username} | Score: {score}/100 | Risk: {risk} | Timestamp: {timestamp}")
+
+    print("=== LATEST SCAN HISTORY FROM DATABASE ===")
+    for username, score, max_possible, risk, timestamp in records:
+        print(f"Username: {username} | Score: {score}/{max_possible} | Risk: {risk} | Timestamp: {timestamp}")
     connection.close()
-    
+
+
 def search_username_history(username):
     connection = sqlite3.connect(DB_PATH)
     cursor = connection.cursor()
-    
+
     cursor.execute('''
-        SELECT username, score, risk, timestamp
+        SELECT username, score, max_possible, risk, timestamp
         FROM scan_history
         WHERE username = ?
         ORDER BY timestamp DESC
     ''', (username,))
-    
+
     records = cursor.fetchall()
     if not records:
         print(f"No scan history found for '{username}'.")
+        connection.close()
         return
     print(f"Scan history for {username}:")
-    for username, score, risk, timestamp in records:
-        print(f"Username: {username} | Score: {score}/100 | Risk: {risk} | Timestamp: {timestamp}")
+    for username, score, max_possible, risk, timestamp in records:
+        print(f"Username: {username} | Score: {score}/{max_possible} | Risk: {risk} | Timestamp: {timestamp}")
     connection.close()
-    
-    
+
+
 def view_statistics():
     connection = sqlite3.connect(DB_PATH)
     cursor = connection.cursor()
-    
+
     print("=== DATABASE STATISTICS ===")
-    
+
     cursor.execute('SELECT COUNT(*) FROM scan_history')
     total_scans = cursor.fetchone()[0]
     print(f"Total Scans: {total_scans}")
-    
+
     cursor.execute('''
                    SELECT risk, COUNT(*) FROM scan_history
                    GROUP BY risk
                    ''')
-
     records = cursor.fetchall()
     print("Risk Breakdown:")
-    
     for risk, count in records:
         print(f"{risk or '<No Risk Level Assigned>'}: {count}")
-    
+
     cursor.execute('''
                    SELECT username, COUNT(*) as scan_count
                      FROM scan_history
@@ -237,10 +293,13 @@ def view_statistics():
         print(f"Most frequently scanned username: {top_users[0]} ({top_users[1]} times)")
     connection.close()
 
-#-----CLI Flow------#
+# ----- CLI Flow ------ #
 
 def prompt_user_input(question):
-    return input(question).strip().lower()=='yes'
+    return input(question).strip().lower() == 'yes'
+
+
+STATUS_ICON = {"found": "✅", "not_found": "❌", "unverifiable": "❔"}
 
 
 def main():
@@ -261,17 +320,23 @@ def main():
             username = input("Enter the username to scan: ").strip()
             if not username:
                 print("Username cannot be empty.")
-                continue                          # go back to menu, don't exit
-            score, results = scan_platforms(username)
-            for platform, exists, detail in results:
-                if exists:
-                    print(f"  [FOUND]     {platform}")
-                else:
-                    print(f"  [not found] {platform} ({detail})")
-            risk = calculate_risk(score)
-            save_scan_history(username, score, risk)
-            print(f"\nExposure Score: {score} | Risk Level: {risk}")
-            print(Recommendations[risk])
+                continue
+
+            score, max_possible, results = scan_platforms(username)
+
+            print()
+            for platform, status, detail in results:
+                icon = STATUS_ICON[status]
+                print(f"  {icon} {platform:<10} — {detail}")
+
+            risk = calculate_risk(score, max_possible)
+            save_scan_history(username, score, max_possible, risk)
+
+            checkable = max_possible // score_per_hit if score_per_hit else 0
+            print(f"\nExposure Score: {score}/{max_possible} (based on {checkable}/{len(PLATFORMS)} verifiable platforms)")
+            print(f"Risk Level: {risk}")
+            for rec in Recommendations[risk]:
+                print(f"  - {rec}")
 
         elif choice == "2":
             view_scan_history()
@@ -292,6 +357,7 @@ def main():
 
         else:
             print("Invalid choice. Please try again.")
+
 
 if __name__ == "__main__":
     main()

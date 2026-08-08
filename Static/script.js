@@ -3,11 +3,6 @@
    ============================================================ */
 "use strict";
 
-const PLATFORM_WEIGHTS = {
-  Facebook: 95, LinkedIn: 88, Instagram: 85, Twitter: 78,
-  Pinterest: 65, Reddit: 60, Medium: 55, GitHub: 45,
-};
-
 let pieChartInst = null, dayChartInst = null;
 const trendInstances = {};   // keyed by canvas id — trendChart / dashTrendChart
 
@@ -71,6 +66,10 @@ async function runScan() {
 
 // Opens an SSE connection for one username, streams live log lines,
 // and updates the full results panel the moment it's done.
+//
+// Backend contract (privacy_scanner.py / app.py):
+//   "result" events carry status as a STRING: "found" | "not_found" | "unverifiable"
+//   "done"   events carry score, max_possible (NOT max_score), and platforms[]
 function scanOne(username) {
   return new Promise((resolve, reject) => {
     const es = new EventSource(`/api/scan-stream?username=${encodeURIComponent(username)}`);
@@ -82,17 +81,26 @@ function scanOne(username) {
         logLine(`>  Checking '${username}' on ${msg.platform}…`, "checking");
 
       } else if (msg.type === "result") {
-        logLine(
-          msg.found
-            ? `✔  '${username}' exists on ${msg.platform}`
-            : `✗  '${username}' not found on ${msg.platform}`,
-          msg.found ? "found" : "missing"
-        );
+        let text, cls;
+        if (msg.status === "found") {
+          text = `✔  '${username}' confirmed on ${msg.platform}`;
+          cls  = "found";
+        } else if (msg.status === "not_found") {
+          text = `✗  '${username}' not found on ${msg.platform}`;
+          cls  = "missing";
+        } else {
+          // "unverifiable" — auth wall, timeout, rate limit, unexpected status
+          text = `❔  ${msg.platform} could not be verified — ${msg.detail}`;
+          cls  = "checking";
+        }
+        logLine(text, cls);
 
       } else if (msg.type === "done") {
-        logLine(`── '${username}' complete: ${msg.score}/${msg.max_score} (${msg.risk}) ──`, "summary");
+        const uv = (msg.platforms || []).filter(p => p.status === "unverifiable").length;
+        const uvNote = uv > 0 ? ` (${uv} platform${uv > 1 ? "s" : ""} unverifiable)` : "";
+        logLine(`── '${username}' complete: ${msg.score}/${msg.max_possible} (${msg.risk})${uvNote} ──`, "summary");
         es.close();
-        renderResults(msg);      // live update of gauge/bars/charts as each username finishes
+        renderResults(msg);      // live update of gauge/list/charts as each username finishes
         resolve(msg);
 
       } else if (msg.type === "error") {
@@ -136,9 +144,9 @@ function renderResults(data) {
   const firstReveal = section.style.display === "none" || !section.style.display;
   section.style.cssText = "display:flex; flex-direction:column; gap:24px;";
 
-  const pct    = data.score / data.max_score;
-  const pctStr = `${(pct * 100).toFixed(0)}%`;
-  const colMap = { High: "#ff3b5c", Moderate: "#fbbf24", Low: "#00ff88" };
+  const pct    = data.max_possible > 0 ? data.score / data.max_possible : 0;
+  const pctStr = data.max_possible > 0 ? `${(pct * 100).toFixed(0)}%` : "N/A";
+  const colMap = { High: "#ff3b5c", Moderate: "#fbbf24", Low: "#00ff88", Unknown: "#4a6080" };
   const col    = colMap[data.risk] || "#00d4ff";
 
   // ── Gauge ──
@@ -147,16 +155,19 @@ function renderResults(data) {
 
   const riskCard = document.getElementById("riskIcon").closest(".risk-card");
   riskCard.className = "card risk-card";
-  const clsMap = { High: "risk-high", Moderate: "risk-mod", Low: "risk-low" };
+  const clsMap = { High: "risk-high", Moderate: "risk-mod", Low: "risk-low", Unknown: "risk-unknown" };
   if (clsMap[data.risk]) riskCard.classList.add(clsMap[data.risk]);
 
-  const icons = { High: "◉", Moderate: "◎", Low: "○" };
+  const icons = { High: "◉", Moderate: "◎", Low: "○", Unknown: "❔" };
   document.getElementById("riskIcon").textContent  = icons[data.risk] || "◉";
   document.getElementById("riskLevel").textContent = data.risk.toUpperCase();
 
-  const found = data.platforms.filter(p => p.found).length;
+  const found         = data.platforms.filter(p => p.status === "found").length;
+  const unverifiable  = data.platforms.filter(p => p.status === "unverifiable").length;
   document.getElementById("riskTarget").textContent = `target: ${data.username}`;
-  document.getElementById("riskFound").textContent  = `${found}/${data.platforms.length} platforms detected`;
+  document.getElementById("riskFound").textContent  = unverifiable > 0
+    ? `${found}/${data.platforms.length} confirmed · ${unverifiable} unverifiable`
+    : `${found}/${data.platforms.length} platforms confirmed`;
 
   const fill = document.getElementById("gaugeFill");
   fill.style.stroke = col;
@@ -165,7 +176,7 @@ function renderResults(data) {
 
   // ── Score card ──
   countUp("scoreNumber", 0, data.score, 1100);
-  document.getElementById("scoreDenom").textContent = `/${data.max_score}`;
+  document.getElementById("scoreDenom").textContent = data.max_possible > 0 ? `/${data.max_possible}` : " (unverifiable)";
   document.getElementById("scorePct").textContent   = pctStr;
   document.getElementById("scoreBadge").textContent = data.risk.toUpperCase();
 
@@ -174,23 +185,41 @@ function renderResults(data) {
   expFill.style.background = col;
   setTimeout(() => { expFill.style.width = `${pct * 100}%`; }, 80);
 
-  // ── Platform bars ──
+  // ── Platform list — three honest states, no fabricated bars ──
+  // NOTE: the markup exposes this container as id="platformBars" (see index.html,
+  // "PLATFORM ANALYSIS" card) — not "platformList". Guarded so a missing/renamed
+  // element degrades gracefully instead of throwing and killing the rest of render.
   const container = document.getElementById("platformBars");
-  container.innerHTML = "";
-  data.platforms.forEach((p, i) => {
-    const weight = PLATFORM_WEIGHTS[p.platform] || 50;
-    const row = document.createElement("div");
-    row.className = `platform-row ${p.found ? "found" : "missing"}`;
-    row.innerHTML = `
-      <span class="platform-name">${esc(p.platform)}</span>
-      <div class="platform-bar-track"><div class="platform-bar-fill" id="pb-${i}"></div></div>
-      <span class="platform-status">${p.found ? "✅" : "❌"}</span>
-    `;
-    container.appendChild(row);
-    setTimeout(() => {
-      document.getElementById(`pb-${i}`).style.width = p.found ? `${weight}%` : "";
-    }, 60 * i + 100);
-  });
+  if (container) {
+    container.innerHTML = "";
+    data.platforms.forEach((p, i) => {
+      let stateCls, icon;
+      if (p.status === "found")           { stateCls = "found";        icon = "✅"; }
+      else if (p.status === "not_found")  { stateCls = "not-found";    icon = "❌"; }
+      else                                 { stateCls = "unverifiable"; icon = "❔"; }
+
+      const row = document.createElement("div");
+      row.className = `platform-line ${stateCls}`;
+      row.innerHTML = `
+        <div class="pl-left">
+          <span class="pl-icon">${icon}</span>
+          <span class="pl-name">${esc(p.platform)}</span>
+        </div>
+        <span class="pl-detail">${esc(p.detail)}</span>
+      `;
+      container.appendChild(row);
+      setTimeout(() => row.classList.add("show"), 60 * i + 100);
+    });
+  } else {
+    console.warn("renderResults: #platformBars not found in DOM — skipping platform list render.");
+  }
+
+  const footnote = document.getElementById("platformFootnote");
+  if (footnote) {
+    footnote.textContent = unverifiable > 0
+      ? `Score is calculated only from the ${data.platforms.length - unverifiable} platform(s) that could be verified. Unverifiable results are excluded — never assumed either way.`
+      : "";
+  }
 
   // ── Recommendations ──
   const RECS = {
@@ -212,6 +241,11 @@ function renderResults(data) {
       "Use strong, unique passwords for each account.",
       "Enable two-factor authentication wherever available.",
       "Periodically audit your profiles for any sensitive information.",
+    ],
+    Unknown: [
+      "Every platform check was blocked or inconclusive this run — this is a lack of signal, not a lack of risk.",
+      "Try scanning again later; several platforms rate-limit or auth-wall automated checks.",
+      "In the meantime, follow general good practice: unique passwords and 2FA everywhere.",
     ],
   };
   document.getElementById("recsList").innerHTML = (RECS[data.risk] || []).map(r => `
